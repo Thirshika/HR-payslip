@@ -30,19 +30,22 @@ app = FastAPI(title="HR Payslip API")
 # If not provided, fall back to the explicit default list required by the app.
 # The value should be a comma-separated list of origins. We split and clean
 # the list to remove any accidental whitespace or empty entries.
-allowed_origins = os.getenv(
-    "ALLOWED_ORIGINS",
-    "http://localhost:5173,"
-    "http://localhost:5174,"
-    "http://localhost:3000,"
-    "https://hr-payslip-self.vercel.app,"
-    "https://hr-payslip-zlc8.vercel.app,"
-    "https://hr-payslip-frontend.vercel.app,"
-    "https://hr-payslip-mh66.onrender.com"
-).split(",")
+allowed_origins_env = os.getenv("ALLOWED_ORIGINS", "")
+if allowed_origins_env:
+    allowed_origins = [origin.strip() for origin in allowed_origins_env.split(",") if origin.strip()]
+else:
+    # Fallback to default origins if env var is not set
+    allowed_origins = [
+        "http://localhost:5173",
+        "http://localhost:3000",
+        "https://hr-payslip-self.vercel.app",
+        "https://hr-payslip-qaacpb9ba-thirshikannan07-1365s-projects.vercel.app"
+    ]
 
-# Trim whitespace and drop empty entries (robust parsing)
-allowed_origins = [o.strip() for o in allowed_origins if o and o.strip()]
+# Log the loaded origins for debugging
+logger.info(f"CORS - Loaded {len(allowed_origins)} allowed origins:")
+for origin in allowed_origins:
+    logger.info(f"CORS -   {origin}")
 
 app.add_middleware(
     CORSMiddleware,
