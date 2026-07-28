@@ -5618,13 +5618,7 @@ function doSendPayslipEmail(empId, month, toEmail) {
 
   console.log('doSendPayslipEmail host:', window.location.hostname, 'API_BASE_URL:', API_BASE_URL);
 
-  // Force local backend URL during local development
-
-  const emailApiUrl = LOCAL_HOSTNAMES.includes(window.location.hostname)
-
-    ? 'http://127.0.0.1:8001/api/send-payslip-email'
-
-    : `${API_BASE_URL}/api/send-payslip-email`;
+  const emailApiUrl = `${API_BASE_URL}/api/send-payslip-email`;
 
   console.log('Email send URL:', emailApiUrl);
 

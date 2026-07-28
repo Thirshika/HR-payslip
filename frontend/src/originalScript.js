@@ -214,8 +214,8 @@ async function saveToBackend() {
       HR_PASS
     };
     
-    console.log('📤 Saving data to backend:', API_BASE);
-    const response = await fetch(`${API_BASE}/api/data/save`, {
+    console.log('📤 Saving data to backend:', API_BASE_URL);
+    const response = await fetch(`${API_BASE_URL}/api/data/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ data })
