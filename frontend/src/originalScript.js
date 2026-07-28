@@ -4,6 +4,9 @@
 const COLORS = ['#d4a017','#3a7bd5','#2eaa6e','#c0612f','#7b52c0','#c0297a','#1a8a8a','#8a6a1a','#5a3ac0','#3a9a3a'];
 const MONTHS_LIST = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
+// Centralized API configuration
+const API_BASE_URL = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || 'https://hr-payslip-be-204519078454.asia-south1.run.app';
+
 /*
   salaryBatch:
     'B1' = Batch 1 (26th prev month to 25th current month)
@@ -180,12 +183,8 @@ const DEFAULT_ORGS = [
 // ── LOAD DATA FROM BACKEND API ──
 async function loadFromBackend() {
   try {
-    const API_BASE = window.location.hostname === 'localhost' 
-      ? 'http://localhost:8000' 
-      : 'https://hr-payslip-mh66.onrender.com';
-    
-    console.log('📡 Loading data from backend:', API_BASE);
-    const response = await fetch(`${API_BASE}/api/data/all`);
+    console.log('📡 Loading data from backend:', API_BASE_URL);
+    const response = await fetch(`${API_BASE_URL}/api/data/all`);
     const result = await response.json();
     
     if (result.success && result.data) {
@@ -204,10 +203,6 @@ async function loadFromBackend() {
 // ── SAVE DATA TO BACKEND API ──
 async function saveToBackend() {
   try {
-    const API_BASE = window.location.hostname === 'localhost' 
-      ? 'http://localhost:8000' 
-      : 'https://hr-payslip-mh66.onrender.com';
-    
     const data = {
       EMP,
       PAY,
@@ -2087,15 +2082,11 @@ let _histView = 'table'; // 'card' | 'table'
 let emailStatusCache = {}; // Cache for email status: { "empId_month": { status, sentAt, errorMessage } }
 
 async function loadEmailStatusForMonth(month, empIds) {
-  const localApiUrl = LOCAL_HOSTNAMES.includes(window.location.hostname)
-    ? 'http://127.0.0.1:8001'
-    : 'http://localhost:3001';
-  
   console.log('[EMAIL STATUS] Loading email status for month:', month, 'employees:', empIds.length);
   
   try {
     // Load email history for the entire month
-    const response = await fetch(`${localApiUrl}/api/email-history-month/${encodeURIComponent(month)}`, {
+    const response = await fetch(`${API_BASE_URL}/api/email-history-month/${encodeURIComponent(month)}`, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
     });
@@ -2184,14 +2175,10 @@ function renderEmailStatusBadge(empId, month) {
 }
 
 async function loadPayrollFromBackend(month) {
-  const localApiUrl = LOCAL_HOSTNAMES.includes(window.location.hostname)
-    ? 'http://127.0.0.1:8001'
-    : 'http://localhost:3001';
-  
   console.log('[PAYROLL LOAD] Loading payroll data from backend for month:', month);
   
   try {
-    const response = await fetch(`${localApiUrl}/api/payroll/${encodeURIComponent(month)}`, {
+    const response = await fetch(`${API_BASE_URL}/api/payroll/${encodeURIComponent(month)}`, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
     });
@@ -3018,9 +3005,7 @@ function doSendPayslipEmail(empId, month, toEmail) {
 </html>`;
   }
 
-  const localSendUrl = LOCAL_HOSTNAMES.includes(window.location.hostname)
-    ? 'http://127.0.0.1:8001/api/send-payslip-email'
-    : 'http://localhost:3001/api/send-payslip-email';
+  const sendUrl = `${API_BASE_URL}/api/send-payslip-email`;
 
   // Create AbortController for timeout handling
   const controller = new AbortController();
@@ -3029,9 +3014,9 @@ function doSendPayslipEmail(empId, month, toEmail) {
     console.error('[EMAIL SEND] Request timed out after 30 seconds');
   }, 30000); // 30 second timeout
 
-  console.log('[EMAIL SEND] Starting API request to:', localSendUrl);
+  console.log('[EMAIL SEND] Starting API request to:', sendUrl);
 
-  fetch(localSendUrl, {
+  fetch(sendUrl, {
     method: 'POST',
     mode: 'cors',
     credentials: 'same-origin',

@@ -10,13 +10,7 @@ const COLORS = ['#d4a017','#3a7bd5','#2eaa6e','#c0612f','#7b52c0','#c0297a','#1a
 
 const MONTHS_LIST = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
-const LOCAL_HOSTNAMES = ['localhost', '127.0.0.1', '0.0.0.0'];
-
-const API_BASE_URL = LOCAL_HOSTNAMES.includes(window.location.hostname)
-
-  ? 'http://127.0.0.1:8001'
-
-  : localStorage.getItem('tatti_api_url') || 'https://hr-payslip-mh66.onrender.com';
+const API_BASE_URL = localStorage.getItem('tatti_api_url') || 'https://hr-payslip-be-204519078454.asia-south1.run.app';
 
 
 
@@ -4016,15 +4010,11 @@ let _histView = 'table'; // 'card' | 'table'
 let emailStatusCache = {}; // Cache for email status: { "empId_month": { status, sentAt, errorMessage } }
 
 async function loadEmailStatusForMonth(month, empIds, forceRefresh = false) {
-  const localApiUrl = LOCAL_HOSTNAMES.includes(window.location.hostname)
-    ? 'http://127.0.0.1:8001'
-    : 'http://localhost:3001';
-  
   console.log('[EMAIL STATUS] Loading email status for month:', month, 'employees:', empIds.length, 'forceRefresh:', forceRefresh);
   
   try {
     // Load email history for the entire month
-    const response = await fetch(`${localApiUrl}/api/email-history-month/${encodeURIComponent(month)}`, {
+    const response = await fetch(`${API_BASE_URL}/api/email-history-month/${encodeURIComponent(month)}`, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
     });

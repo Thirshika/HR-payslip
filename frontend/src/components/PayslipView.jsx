@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import Modal from './Modal.jsx';
+import { API_BASE_URL } from '../api/apiClient.js';
 
 function PayslipView() {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -9,10 +10,6 @@ function PayslipView() {
   const [employeeEmail] = useState('thirshikannan07@gmail.com');
   const [emailHistory, setEmailHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
-  
-  // Get backend API URL from environment
-  const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 
-    (import.meta.env.DEV ? 'http://localhost:8001' : 'https://hr-payslip-backend.onrender.com');
 
   // Fetch email history when component mounts or modal opens
   useEffect(() => {
