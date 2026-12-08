@@ -4732,17 +4732,37 @@ function printPayslip(){
   const el=document.querySelector('#mBody .fslip')||document.querySelector('#empScreen .fslip');
   if(!el){ window.print(); return; }
   const pw=window.open('','_blank','width=900,height=700');
+  if(!pw){ toast('Please allow pop-ups to print or save the payslip PDF.','err'); return false; }
   const styles=[...document.styleSheets].map(ss=>{ try{ return [...ss.cssRules].map(r=>r.cssText).join('\n'); }catch(e){return '';} }).join('\n');
   pw.document.write('<!DOCTYPE html><html><head><title>Payslip</title>'
     +'<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>'
     +'<style>*{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}'
     +'body{margin:0;padding:16px;background:#fff;font-family:\'DM Sans\',sans-serif}'
+    +'.fslip{display:block!important;visibility:visible!important;opacity:1!important;width:100%;max-width:780px;margin:0 auto}'
     +'@page{size:A4 portrait;margin:12mm}'
     +'@media print{body{padding:0}}'
     +styles+'</style></head><body>'+el.outerHTML+'</body></html>');
   pw.document.close();
   pw.focus();
-  setTimeout(()=>{ pw.print(); setTimeout(()=>pw.close(),1000); },600);
+  pw.onafterprint=()=>pw.close();
+  const fontsReady=pw.document.fonts?pw.document.fonts.ready:Promise.resolve();
+  fontsReady.then(()=>{
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      const slip=pw.document.querySelector('.fslip, .cslip, .slip-wrap');
+      if(!slip||!slip.getBoundingClientRect().width||!slip.getBoundingClientRect().height){
+        toast('Payslip could not be rendered for printing. Please try again.','err');
+        pw.close();
+        return;
+      }
+      pw.print();
+    }));
+  }).catch(error=>{
+    console.error('Failed to prepare payslip for printing:',error);
+    toast('Payslip could not be prepared for printing. Please try again.','err');
+    pw.close();
+  });
+
+  return true;
 }
 
 // ── PDF EXPORT ──
@@ -4765,19 +4785,7 @@ function exportPayslipPDF(){
   }).from(el).save().then(()=>toast('PDF downloaded ✓'));
 }
 function exportModalPayslipPDF(){
-  const el=_pdfSlipEl('#mBody');
-  if(!el){ toast('No payslip to export','err'); return; }
-  const empName=document.querySelector('#mBody .fslip-org-name, #mBody .cslip-nm')?.textContent||'Employee';
-  const month=document.querySelector('#mTitle')?.textContent||'Payslip';
-  toast('Generating PDF…');
-  html2pdf().set({
-    margin:[6,6,6,6],
-    filename:`Payslip_${empName.replace(/\s+/g,'_')}_${month.replace(/\s+/g,'_')}.pdf`,
-    image:{type:'jpeg',quality:0.98},
-    html2canvas:{scale:2,useCORS:true,logging:false},
-    jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
-    pagebreak:{mode:['avoid-all','css','legacy']}
-  }).from(el).save().then(()=>toast('PDF downloaded ✓'));
+  if(printPayslip()) toast('Choose "Save as PDF" in the print dialog to download the payslip.');
 }
 function exportPayrollReportPDF(){
   const el=document.querySelector('.hr-main');

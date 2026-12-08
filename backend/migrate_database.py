@@ -18,7 +18,7 @@ def migrate_database():
         # Get database connection
         connection = db.connection()
         
-        print("🔄 Starting database migration...")
+        print("Starting database migration...")
         
         # Check and add new columns to employees table (use quoted identifiers for PostgreSQL)
         employee_columns = [
@@ -38,7 +38,8 @@ def migrate_database():
             ('salaryHistory', 'JSONB'),
             ('advanceBalance', 'FLOAT DEFAULT 0'),
             ('advanceHistory', 'JSONB'),
-            ('leaveBalance', 'JSONB')
+            ('leaveBalance', 'JSONB'),
+            ('extraData', 'JSONB')
         ]
         
         for column_name, column_type in employee_columns:
@@ -56,12 +57,12 @@ def migrate_database():
                     # Add column if it doesn't exist (use quoted identifier for PostgreSQL)
                     alter_query = text(f'ALTER TABLE employees ADD COLUMN "{column_name}" {column_type}')
                     connection.execute(alter_query)
-                    print(f"✅ Added column: {column_name}")
+                    print(f"Added column: {column_name}")
                 else:
-                    print(f"⏭️  Column already exists: {column_name}")
+                    print(f"Column already exists: {column_name}")
                     
             except Exception as e:
-                print(f"❌ Error adding column {column_name}: {str(e)}")
+                print(f"Error adding column {column_name}: {str(e)}")
         
         # Create new tables if they don't exist
         new_tables = [
@@ -149,14 +150,47 @@ def migrate_database():
         for table_sql in new_tables:
             try:
                 connection.execute(text(table_sql))
-                print("✅ Created/verified table")
+                print("Created/verified table")
             except Exception as e:
-                print(f"⚠️ Table creation warning: {str(e)}")
+                print(f"Table creation warning: {str(e)}")
+
+        additional_columns = {
+            'payroll_records': [('recordData', 'JSONB')],
+            'leave_applications': [('sourceId', 'VARCHAR(255)')],
+            'expense_claims': [('sourceId', 'VARCHAR(255)')],
+            'employee_documents': [
+                ('sourceId', 'VARCHAR(255)'),
+                ('fileData', 'TEXT'),
+                ('fileType', 'VARCHAR(255)'),
+                ('note', 'TEXT'),
+                ('uploadedOn', 'VARCHAR(50)')
+            ]
+        }
+
+        for table_name, columns in additional_columns.items():
+            for column_name, column_type in columns:
+                exists = connection.execute(text("""
+                    SELECT 1
+                    FROM information_schema.columns
+                    WHERE table_name = :table_name
+                      AND column_name = :column_name
+                """), {
+                    'table_name': table_name,
+                    'column_name': column_name
+                }).fetchone()
+                if not exists:
+                    connection.execute(text(
+                        f'ALTER TABLE "{table_name}" ADD COLUMN "{column_name}" {column_type}'
+                    ))
+                    print(f"Added column: {table_name}.{column_name}")
         
         # Create indexes for better performance (use quoted identifiers for case sensitivity)
         indexes = [
             'CREATE INDEX IF NOT EXISTS idx_leave_applications_empId ON leave_applications("empId")',
             'CREATE INDEX IF NOT EXISTS idx_expense_claims_empId ON expense_claims("empId")',
+            'CREATE INDEX IF NOT EXISTS idx_leave_applications_sourceId ON leave_applications("sourceId")',
+            'CREATE INDEX IF NOT EXISTS idx_expense_claims_sourceId ON expense_claims("sourceId")',
+            'CREATE INDEX IF NOT EXISTS idx_employee_documents_sourceId ON employee_documents("sourceId")',
             'CREATE INDEX IF NOT EXISTS idx_attendance_data_month ON attendance_data("month")',
             'CREATE INDEX IF NOT EXISTS idx_attendance_data_empId ON attendance_data("empId")',
             'CREATE INDEX IF NOT EXISTS idx_system_settings_key ON system_settings("key")'
@@ -165,18 +199,18 @@ def migrate_database():
         for index_sql in indexes:
             try:
                 connection.execute(text(index_sql))
-                print("✅ Created/verified index")
+                print("Created/verified index")
             except Exception as e:
-                print(f"⚠️ Index creation warning: {str(e)}")
+                print(f"Index creation warning: {str(e)}")
         
         connection.commit()
         print("\n" + "="*50)
-        print("✅ DATABASE MIGRATION COMPLETED SUCCESSFULLY!")
+        print("DATABASE MIGRATION COMPLETED SUCCESSFULLY!")
         print("="*50)
         
     except Exception as e:
         connection.rollback()
-        print(f"\n❌ Migration failed: {str(e)}")
+        print(f"\nMigration failed: {str(e)}")
         raise
     finally:
         db.close()

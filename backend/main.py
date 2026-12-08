@@ -16,9 +16,11 @@ from datetime import datetime
 try:
     from backend import models, database
     from backend.email_service import get_email_service
+    from backend.backup_data import merge_backup_data
 except Exception:
     import models, database
     from email_service import get_email_service
+    from backup_data import merge_backup_data
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
@@ -242,6 +244,7 @@ async def get_all_data(db: Session = Depends(get_db)):
             if month not in payroll_by_month:
                 payroll_by_month[month] = {'records': []}
             payroll_by_month[month]['records'].append({
+                **(record.recordData or {}),
                 'empId': record.empId,
                 'month': record.month,
                 'gross': record.gross,
@@ -271,6 +274,7 @@ async def get_all_data(db: Session = Depends(get_db)):
             "data": {
                 "EMP": [
                     {
+                        **(e.extraData or {}),
                         'id': e.id,
                         'name': e.name,
                         'org': e.org,
@@ -301,10 +305,10 @@ async def get_all_data(db: Session = Depends(get_db)):
                 "PAY": payroll_by_month,
                 "LEAVE_APPS": [
                     {
-                        'id': l.id,
+                        'id': l.sourceId or str(l.id),
                         'empId': l.empId,
                         'empName': l.empName,
-                        'leaveType': l.leaveType,
+                        'type': l.leaveType,
                         'fromDate': l.fromDate,
                         'toDate': l.toDate,
                         'days': l.days,
@@ -318,16 +322,16 @@ async def get_all_data(db: Session = Depends(get_db)):
                 ],
                 "EXPENSE_CLAIMS": [
                     {
-                        'id': ex.id,
+                        'id': ex.sourceId or str(ex.id),
                         'empId': ex.empId,
                         'empName': ex.empName,
                         'category': ex.category,
                         'amount': ex.amount,
-                        'description': ex.description,
+                        'note': ex.description,
                         'claimDate': ex.claimDate,
                         'status': ex.status,
-                        'receiptUrl': ex.receiptUrl,
-                        'appliedOn': ex.appliedOn.isoformat() if ex.appliedOn else None,
+                        'receiptRef': ex.receiptUrl,
+                        'addedOn': ex.appliedOn.isoformat() if ex.appliedOn else None,
                         'approvedBy': ex.approvedBy,
                         'approvedOn': ex.approvedOn.isoformat() if ex.approvedOn else None,
                         'payrollMonth': ex.payrollMonth
@@ -350,13 +354,17 @@ async def get_all_data(db: Session = Depends(get_db)):
                 ],
                 "EMP_DOCS": [
                     {
-                        'id': d.id,
+                        'id': d.sourceId or str(d.id),
                         'empId': d.empId,
-                        'docType': d.docType,
+                        'type': d.docType,
                         'fileName': d.fileName,
-                        'fileUrl': d.fileUrl,
-                        'uploadedAt': d.uploadedAt.isoformat() if d.uploadedAt else None,
-                        'fileSize': d.fileSize
+                        'fileType': d.fileType,
+                        'fileData': d.fileData or d.fileUrl,
+                        'note': d.note,
+                        'uploadedOn': d.uploadedOn or (
+                            d.uploadedAt.isoformat() if d.uploadedAt else None
+                        ),
+                        'size': d.fileSize
                     }
                     for d in docs
                 ],
@@ -373,200 +381,9 @@ async def save_all_data(payload: dict, db: Session = Depends(get_db)):
     """Save all application data to database"""
     try:
         data = payload.get('data', {})
-        
-        # Save employees
-        if 'EMP' in data:
-            for emp_data in data['EMP']:
-                existing = db.query(models.Employee).filter(
-                    models.Employee.id == emp_data['id']
-                ).first()
-                
-                # Map 'pass' to 'emp_pass' for database
-                emp_data_copy = emp_data.copy()
-                if 'pass' in emp_data_copy:
-                    emp_data_copy['emp_pass'] = emp_data_copy.pop('pass')
-                
-                if existing:
-                    # Update existing employee
-                    for key, value in emp_data_copy.items():
-                        if hasattr(existing, key):
-                            setattr(existing, key, value)
-                else:
-                    # Create new employee
-                    employee = models.Employee(**emp_data_copy)
-                    db.add(employee)
-        
-        # Save payroll records
-        if 'PAY' in data:
-            for month, month_data in data['PAY'].items():
-                for record in month_data.get('records', []):
-                    existing = db.query(models.PayrollRecord).filter(
-                        models.PayrollRecord.empId == record.get('empId'),
-                        models.PayrollRecord.month == record.get('month')
-                    ).first()
-                    
-                    if existing:
-                        # Update existing record
-                        for key, value in record.items():
-                            if hasattr(existing, key):
-                                setattr(existing, key, value)
-                    else:
-                        # Create new record
-                        payroll_record = models.PayrollRecord(
-                            empId=record.get('empId'),
-                            month=record.get('month'),
-                            gross=record.get('gross', 0),
-                            netPayable=record.get('netPayable', 0),
-                            paidAmount=record.get('paidAmount', 0),
-                            balanceAmount=record.get('balanceAmount', 0)
-                        )
-                        db.add(payroll_record)
-        
-        # Save leave applications
-        if 'LEAVE_APPS' in data:
-            for leave_data in data['LEAVE_APPS']:
-                if leave_data.get('id'):
-                    existing = db.query(models.LeaveApplication).filter(
-                        models.LeaveApplication.id == leave_data['id']
-                    ).first()
-                    
-                    if existing:
-                        for key, value in leave_data.items():
-                            if key in ['appliedOn', 'approvedOn'] and value:
-                                from datetime import datetime
-                                setattr(existing, key, datetime.fromisoformat(value))
-                            elif hasattr(existing, key):
-                                setattr(existing, key, value)
-                else:
-                    # Create new leave application
-                    leave = models.LeaveApplication(
-                        empId=leave_data.get('empId'),
-                        empName=leave_data.get('empName'),
-                        leaveType=leave_data.get('leaveType'),
-                        fromDate=leave_data.get('fromDate'),
-                        toDate=leave_data.get('toDate'),
-                        days=leave_data.get('days', 0),
-                        reason=leave_data.get('reason'),
-                        status=leave_data.get('status', 'Pending')
-                    )
-                    db.add(leave)
-        
-        # Save expense claims
-        if 'EXPENSE_CLAIMS' in data:
-            for expense_data in data['EXPENSE_CLAIMS']:
-                if expense_data.get('id'):
-                    existing = db.query(models.ExpenseClaim).filter(
-                        models.ExpenseClaim.id == expense_data['id']
-                    ).first()
-                    
-                    if existing:
-                        for key, value in expense_data.items():
-                            if key in ['appliedOn', 'approvedOn'] and value:
-                                from datetime import datetime
-                                setattr(existing, key, datetime.fromisoformat(value))
-                            elif hasattr(existing, key):
-                                setattr(existing, key, value)
-                else:
-                    # Create new expense claim
-                    expense = models.ExpenseClaim(
-                        empId=expense_data.get('empId'),
-                        empName=expense_data.get('empName'),
-                        category=expense_data.get('category'),
-                        amount=expense_data.get('amount', 0),
-                        description=expense_data.get('description'),
-                        claimDate=expense_data.get('claimDate'),
-                        status=expense_data.get('status', 'Pending'),
-                        payrollMonth=expense_data.get('payrollMonth')
-                    )
-                    db.add(expense)
-        
-        # Save organizations
-        if 'ORGS' in data:
-            for org_data in data['ORGS']:
-                existing = db.query(models.Organization).filter(
-                    models.Organization.id == org_data['id']
-                ).first()
-                
-                if existing:
-                    for key, value in org_data.items():
-                        if hasattr(existing, key):
-                            setattr(existing, key, value)
-                else:
-                    org = models.Organization(**org_data)
-                    db.add(org)
-        
-        # Save employee documents
-        if 'EMP_DOCS' in data:
-            for doc_data in data['EMP_DOCS']:
-                if doc_data.get('id'):
-                    existing = db.query(models.EmployeeDocument).filter(
-                        models.EmployeeDocument.id == doc_data['id']
-                    ).first()
-                    
-                    if existing:
-                        for key, value in doc_data.items():
-                            if key == 'uploadedAt' and value:
-                                from datetime import datetime
-                                setattr(existing, key, datetime.fromisoformat(value))
-                            elif hasattr(existing, key):
-                                setattr(existing, key, value)
-                else:
-                    # Create new document
-                    doc = models.EmployeeDocument(
-                        empId=doc_data.get('empId'),
-                        docType=doc_data.get('docType'),
-                        fileName=doc_data.get('fileName'),
-                        fileUrl=doc_data.get('fileUrl'),
-                        fileSize=doc_data.get('fileSize')
-                    )
-                    db.add(doc)
-        
-        # Save attendance data
-        if 'ATT_DATA' in data:
-            for month, emp_data in data['ATT_DATA'].items():
-                for emp_id, att_data in emp_data.items():
-                    existing = db.query(models.AttendanceData).filter(
-                        models.AttendanceData.month == month,
-                        models.AttendanceData.empId == emp_id
-                    ).first()
-                    
-                    if existing:
-                        for key, value in att_data.items():
-                            if hasattr(existing, key):
-                                setattr(existing, key, value)
-                    else:
-                        att = models.AttendanceData(
-                            month=month,
-                            empId=emp_id,
-                            presentDays=att_data.get('presentDays', 0),
-                            absentDays=att_data.get('absentDays', 0),
-                            holidays=att_data.get('holidays', 0),
-                            halfDays=att_data.get('halfDays', 0),
-                            overtimeHours=att_data.get('overtimeHours', 0),
-                            remarks=att_data.get('remarks'),
-                            otherExpenses=att_data.get('otherExpenses', 0)
-                        )
-                        db.add(att)
-        
-        # Save HR password
-        if 'HR_PASS' in data:
-            existing = db.query(models.SystemSettings).filter(
-                models.SystemSettings.key == 'hr_password'
-            ).first()
-            
-            if existing:
-                existing.value = data['HR_PASS']
-                existing.updatedAt = datetime.now()
-            else:
-                setting = models.SystemSettings(
-                    key='hr_password',
-                    value=data['HR_PASS'],
-                    updatedAt=datetime.now()
-                )
-                db.add(setting)
-        
+        counts = merge_backup_data(db, data)
         db.commit()
-        return {"success": True, "message": "Data saved successfully"}
+        return {"success": True, "message": "Data saved successfully", "counts": counts}
         
     except Exception as e:
         db.rollback()

@@ -1,119 +1,40 @@
 #!/usr/bin/env python
-"""
-Import backup data into the database
-"""
+"""Merge a full application backup into the configured database."""
 
 import json
-import os
-from dotenv import load_dotenv
-from sqlalchemy.orm import Session
-import database
-import models
+import sys
+from pathlib import Path
 
-# Load environment variables
-load_dotenv()
+import database
+from backup_data import merge_backup_data
+from migrate_database import migrate_database
+
 
 def import_backup(backup_file_path):
-    """Import backup JSON file into database"""
-    
-    print(f"📁 Loading backup from: {backup_file_path}")
-    
-    # Read backup file
-    with open(backup_file_path, 'r', encoding='utf-8') as f:
-        backup_data = json.load(f)
-    
-    print(f"✅ Backup loaded - Version: {backup_data.get('version')}")
-    print(f"📅 Exported on: {backup_data.get('exportedOn')}")
-    
-    # Create database tables
-    database.Base.metadata.create_all(bind=database.engine)
+    backup_path = Path(backup_file_path)
+    with backup_path.open('r', encoding='utf-8-sig') as backup_file:
+        backup_data = json.load(backup_file)
+
+    if not isinstance(backup_data, dict) or not isinstance(backup_data.get('EMP'), list):
+        raise ValueError('Invalid backup file: expected an application backup object')
+
     db = database.SessionLocal()
-    
     try:
-        # Import employees
-        employees_data = backup_data.get('EMP', [])
-        print(f"\n👥 Importing {len(employees_data)} employees...")
-        
-        for emp_data in employees_data:
-            # Check if employee already exists
-            existing = db.query(models.Employee).filter(
-                models.Employee.id == emp_data['id']
-            ).first()
-            
-            if existing:
-                print(f"⏭️  Skipping {emp_data['id']} - already exists")
-                continue
-            
-            # Create employee record (only use fields in the model)
-            employee = models.Employee(
-                id=emp_data['id'],
-                name=emp_data.get('name'),
-                org=emp_data.get('org'),
-                branch=emp_data.get('branch'),
-                designation=emp_data.get('designation'),
-                phone=emp_data.get('phone'),
-                email=emp_data.get('email'),
-            )
-            db.add(employee)
-            print(f"✅ Added: {emp_data['id']} - {emp_data.get('name')}")
-        
-        # Commit employees
+        migrate_database()
+        database.Base.metadata.create_all(bind=database.engine)
+        counts = merge_backup_data(db, backup_data)
         db.commit()
-        print(f"✅ All employees imported successfully!")
-        
-        # Import payroll records if available
-        payroll_data = backup_data.get('PAY', {})
-        if payroll_data:
-            print(f"\n💰 Importing payroll records...")
-            total_imported = 0
-            
-            # PAY structure: { "May 2026": { "records": [...] } }
-            for month, month_data in payroll_data.items():
-                records = month_data.get('records', [])
-                print(f"  📅 Processing month: {month} ({len(records)} records)")
-                
-                for pr in records:
-                    existing = db.query(models.PayrollRecord).filter(
-                        models.PayrollRecord.empId == pr.get('empId'),
-                        models.PayrollRecord.month == pr.get('month')
-                    ).first()
-                    
-                    if existing:
-                        print(f"  ⏭️  Skipping {pr.get('empId')} - {pr.get('month')} - already exists")
-                        continue
-                    
-                    payroll = models.PayrollRecord(
-                        empId=pr.get('empId'),
-                        month=pr.get('month'),
-                        gross=pr.get('gross', 0),
-                        netPayable=pr.get('netPayable', 0),
-                        paidAmount=pr.get('paidAmount', 0),
-                        balanceAmount=pr.get('balanceAmount', 0)
-                    )
-                    db.add(payroll)
-                    total_imported += 1
-                    print(f"  ✅ Added payroll: {pr.get('empId')} - {pr.get('month')}")
-            
-            db.commit()
-            print(f"✅ All payroll records imported! Total: {total_imported}")
-        
-        print("\n" + "="*50)
-        print("✅ BACKUP IMPORT COMPLETED SUCCESSFULLY!")
-        print("="*50)
-        
-    except Exception as e:
+        print('Backup imported successfully.')
+        for key, count in counts.items():
+            print(f'{key}: {count}')
+    except Exception:
         db.rollback()
-        print(f"\n❌ Error during import: {str(e)}")
         raise
     finally:
         db.close()
 
-if __name__ == "__main__":
-    backup_path = "../TATTI_Backup_2026-06-08 (1).json"
-    
-    if os.path.exists(backup_path):
-        import_backup(backup_path)
-    else:
-        print(f"❌ Backup file not found: {backup_path}")
-        print(f"📍 Looking in: {os.getcwd()}")
-        print(f"📍 Parent directory: {os.listdir('..')}")
+
+if __name__ == '__main__':
+    if len(sys.argv) != 2:
+        raise SystemExit('Usage: python backend\\import_backup.py <backup.json>')
+    import_backup(sys.argv[1])

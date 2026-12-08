@@ -34,6 +34,7 @@ class Employee(Base):
     advanceBalance = Column(Float, default=0)
     advanceHistory = Column(JSON, nullable=True)
     leaveBalance = Column(JSON, nullable=True)
+    extraData = Column(JSON, nullable=True)
 
 class PayrollRecord(Base):
     __tablename__ = 'payroll_records'
@@ -45,6 +46,7 @@ class PayrollRecord(Base):
     netPayable = Column(Float, default=0)
     paidAmount = Column(Float, default=0)
     balanceAmount = Column(Float, default=0)
+    recordData = Column(JSON, nullable=True)
 
 class EmailHistory(Base):
     __tablename__ = 'email_history'
@@ -73,6 +75,7 @@ class LeaveApplication(Base):
     appliedOn = Column(DateTime, nullable=True)
     approvedBy = Column(String(255), nullable=True)
     approvedOn = Column(DateTime, nullable=True)
+    sourceId = Column(String(255), nullable=True, index=True)
 
 class ExpenseClaim(Base):
     __tablename__ = 'expense_claims'
@@ -90,6 +93,7 @@ class ExpenseClaim(Base):
     approvedBy = Column(String(255), nullable=True)
     approvedOn = Column(DateTime, nullable=True)
     payrollMonth = Column(String(50), nullable=True)
+    sourceId = Column(String(255), nullable=True, index=True)
 
 class Organization(Base):
     __tablename__ = 'organizations'
@@ -114,6 +118,11 @@ class EmployeeDocument(Base):
     fileUrl = Column(String(500), nullable=True)
     uploadedAt = Column(DateTime, nullable=True)
     fileSize = Column(Integer, nullable=True)
+    sourceId = Column(String(255), nullable=True, index=True)
+    fileData = Column(Text, nullable=True)
+    fileType = Column(String(255), nullable=True)
+    note = Column(Text, nullable=True)
+    uploadedOn = Column(String(50), nullable=True)
 
 class AttendanceData(Base):
     __tablename__ = 'attendance_data'
